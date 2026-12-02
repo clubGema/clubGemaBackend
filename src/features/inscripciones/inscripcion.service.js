@@ -1,3 +1,4 @@
+import { ESTADOS_CLASE_VIGENTE } from '../../shared/utils/reprogramacion-ciclo.util.js';
 import { prisma } from '../../config/database.config.js';
 import crypto from 'crypto';
 import * as Utils from './utils/inscripcion.util.js';
@@ -958,6 +959,31 @@ export const inscripcionService = {
             alumno_id: createdInsc.alumno_id,
             hora_inicio: createdInsc.horarios_clases.hora_inicio,
           })
+
+          // FIX fin de ciclo tras cambio de horario: el fin calculado arriba
+          // (fechaUltimaClase) cuenta 4 clases desde el inicio del ciclo y no ve
+          // las clases que realmente quedaron (generadas desde la fecha efectiva,
+          // reposiciones por reprogramación). El ciclo del paquete termina en su
+          // última clase real, y todos los links de la cuenta vencen ese día.
+          const linksCuenta = await tx.inscripciones_deudas_link.findMany({
+            where: { cuenta_id: linkAnterior.cuenta_id },
+            select: { id: true, inscripcion_id: true },
+          });
+          const ultimaClaseReal = await tx.registros_asistencia.findFirst({
+            where: {
+              inscripcion_id: { in: linksCuenta.map((l) => l.inscripcion_id) },
+              estado: { in: [...ESTADOS_CLASE_VIGENTE] },
+              fecha: { gte: inicioCicloUTC },
+            },
+            orderBy: { fecha: 'desc' },
+            select: { fecha: true },
+          });
+          if (ultimaClaseReal) {
+            await tx.inscripciones_deudas_link.updateMany({
+              where: { id: { in: linksCuenta.map((l) => l.id) } },
+              data: { fecha_fin_ciclo: ultimaClaseReal.fecha },
+            });
+          }
         }
       }
 
