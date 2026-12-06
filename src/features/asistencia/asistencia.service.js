@@ -669,6 +669,20 @@ export const asistenciaService = {
       const hoy = dayjs().startOf('day');
       let resultados = [];
 
+      // Reinicio de temporada (pausa de fin de año): permite elegir como inicio
+      // la primera clase desde esta fecha. Configurable con el parámetro
+      // FECHA_REINICIO_TEMPORADA (YYYY-MM-DD); por defecto, el 1 de enero
+      // siguiente cuando ya estamos en diciembre.
+      const paramReinicio = await prisma.parametros_sistema.findUnique({
+        where: { clave: 'FECHA_REINICIO_TEMPORADA' },
+      });
+      let fechaReinicio = null;
+      if (paramReinicio?.valor && /^\d{4}-\d{2}-\d{2}$/.test(paramReinicio.valor.trim())) {
+        fechaReinicio = dayjs(paramReinicio.valor.trim()).startOf('day');
+      } else if (hoy.month() === 11) {
+        fechaReinicio = dayjs(`${hoy.year() + 1}-01-01`).startOf('day');
+      }
+
       // 1. Buscamos los detalles de los horarios solicitados
       const horarios = await prisma.horarios_clases.findMany({
         where: { id: { in: horario_ids } }
@@ -714,6 +728,18 @@ export const asistenciaService = {
 
         // Opción B: Próximo Turno (+7 días sobre la base calculada)
         fechasEsteDia.push(fechaBase.add(7, 'day').format('YYYY-MM-DD'));
+
+        // Opción C: primera clase tras el reinicio de temporada (ej. enero),
+        // solo si queda más adelante que la opción B.
+        if (fechaReinicio && fechaReinicio.isAfter(hoy, 'day')) {
+          let fechaTemporada = fechaReinicio.day(diaMapeado);
+          if (fechaTemporada.isBefore(fechaReinicio, 'day')) {
+            fechaTemporada = fechaTemporada.add(7, 'day');
+          }
+          if (fechaTemporada.isAfter(fechaBase.add(7, 'day'), 'day')) {
+            fechasEsteDia.push(fechaTemporada.format('YYYY-MM-DD'));
+          }
+        }
 
         resultados.push(fechasEsteDia);
       }
