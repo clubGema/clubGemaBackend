@@ -5,7 +5,7 @@ import { twilioProvider } from '../../shared/services/twilio.whatsapp.service.js
 import { emailService } from '../../shared/services/brevo.email.service.js';
 import { inscripcionService } from './inscripcion.service.js';
 import { merchService } from '../merch/merch.service.js';
-import { aFechaUTC, diaLimaAFechaUTC } from '../../shared/utils/ciclo.util.js';
+import { aFechaUTC, diaLimaAFechaUTC, diaLimaDeFechaDB } from '../../shared/utils/ciclo.util.js';
 // 🎯 BL-001
 import { TIPO_INSCRIPCION, esIndividual, whereTipoInscripcion } from '../../shared/utils/tipo-inscripcion.util.js';
 import { DIAS_VENTANA_INDIVIDUAL } from '../../shared/utils/clase-fecha.util.js';
@@ -146,7 +146,7 @@ class InscripcionCronService {
           const fechaFinCiclo = resultado?.fecha_fin_ciclo;
           if (!fechaFinCiclo) continue;
 
-          if (hoyLima.isAfter(fechaFinCiclo, 'day')) {
+          if (hoyLima.isAfter(diaLimaDeFechaDB(fechaFinCiclo), 'day')) {
             await prisma.$transaction(async (tx) => {
               await tx.inscripciones.update({
                 where: { id: insc.id },
@@ -368,7 +368,7 @@ class InscripcionCronService {
 
       // 5. Calculamos el "Día del Juicio"
       // 🔥 CAMBIO AQUÍ: Restamos los días de anticipación usando dayjs
-      const diaDelJuicioParcial = fechaFinCiclo.subtract(diasAnticipacionLiquidador, 'day');
+      const diaDelJuicioParcial = diaLimaDeFechaDB(fechaFinCiclo).subtract(diasAnticipacionLiquidador, 'day');
 
       // 6. ¿Llegó el momento de liquidar?
       // 🔥 CAMBIO AQUÍ: Comparamos directamente con el valor absoluto en milisegundos (.valueOf())
@@ -487,8 +487,7 @@ class InscripcionCronService {
 
       if (hoyLimaInicioDia.valueOf() === diaAviso14.valueOf()) {
 
-        const fechaCorte = dayjs(enlace.fecha_fin_ciclo)
-          .tz(TZ_LIMA)
+        const fechaCorte = diaLimaDeFechaDB(enlace.fecha_fin_ciclo)
           .format('DD [de] MMMM');
 
         enviosPendientes.push({
@@ -576,18 +575,17 @@ class InscripcionCronService {
         },
         orderBy: { id: 'desc' }
       })
-      const fechaFinCiclo = link.fecha_fin_ciclo;
+      const fechaFinCiclo = link?.fecha_fin_ciclo;
+      if (!fechaFinCiclo) continue;
 
-      const diaAviso = dayjs(fechaFinCiclo)
-        .tz(TZ_LIMA)
+      // Aviso el día anterior a la última clase del ciclo.
+      const diaAviso = diaLimaDeFechaDB(fechaFinCiclo)
         .subtract(1, 'day')
         .startOf('day');
 
       if (hoyLimaInicioDia.valueOf() === diaAviso.valueOf()) {
 
-        const fechaCorte = dayjs(fechaFinCiclo)
-          .tz(TZ_LIMA)
-          .subtract(1, 'day')
+        const fechaCorte = diaLimaDeFechaDB(fechaFinCiclo)
           .format('DD [de] MMMM');
 
         enviosPendientes.push({

@@ -219,3 +219,13 @@ export const parsearFechaInicioCiclo = (valor) => {
 
   return fecha.hour(12).minute(0).second(0).millisecond(0).toDate();
 };
+
+/**
+ * Convierte una columna @db.Date (00:00 UTC del día guardado) en ese MISMO día
+ * a las 00:00 de Lima. Sin esto, `dayjs(fecha).tz('America/Lima')` cae en las
+ * 19:00 del día anterior y las comparaciones por día se corren uno: el cron
+ * cerraba ciclos el mismo día de su última clase y el aviso de vencimiento
+ * salía un día antes con la fecha equivocada.
+ */
+export const diaLimaDeFechaDB = (fecha) =>
+  dayjs.tz(dayjs.utc(fecha).format('YYYY-MM-DD'), 'America/Lima');

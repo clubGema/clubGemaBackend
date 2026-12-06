@@ -19,6 +19,7 @@ import {
   compararFilaCicloDesc,
   compararInicioCicloAsc,
   diaLimaAFechaUTC,
+  diaLimaDeFechaDB,
   diasEntreUTC,
   etiquetaMes,
   parsearMesAnio,
@@ -1625,7 +1626,7 @@ function filaCiclo(inscripcion, link, numeroMesCiclo) {
   const inicio = aFechaUTC(link.fecha_inicio_ciclo);
   const fin = aFechaUTC(link.fecha_fin_ciclo);
   const corte = aFechaUTC(link.fecha_fin_ciclo);
-  const esVigente = hoyLima.isBefore(link.fecha_fin_ciclo, 'day');
+  const esVigente = !hoyLima.isAfter(diaLimaDeFechaDB(link.fecha_fin_ciclo), 'day');
   const estadoCiclo = calcularEstadoCiclo({
     fechaFin: fin,
     corte,
