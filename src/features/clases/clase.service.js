@@ -123,6 +123,17 @@ export const claseService = {
         // 'REPROGRAMADO' deja de contar como clase del ciclo y la respuesta se
         // pierde. Son DOS consultas para todo el lote, no N+1.
         // =================================================================
+        // Solo se repone la clase a quien de verdad la tenía en esa fecha. Antes
+        // se creaba la reposición a TODA inscripción ACTIVO del horario, aunque
+        // su ciclo ya hubiera terminado o aún no empezara (alumno con reposición
+        // fantasma en una inscripción que luego se finaliza).
+        const registrosOrigen = await tx.registros_asistencia.findMany({
+          where: { inscripcion_id: { in: inscripcionIds }, fecha: fechaOrigenDate },
+          select: { inscripcion_id: true },
+        });
+        const conClaseEseDia = new Set(registrosOrigen.map((r) => r.inscripcion_id));
+        const inscripcionesAfectadas = inscripcionesGrupo.filter((i) => conClaseEseDia.has(i.id));
+
         const ciclos = await cargarCiclosVigentes(tx, inscripcionIds);
         let ciclosAjustados = 0;
 
@@ -135,7 +146,7 @@ export const claseService = {
           },
         });
 
-        for (const ins of inscripcionesGrupo) {
+        for (const ins of inscripcionesAfectadas) {
           const susInscripciones = await tx.inscripciones.findMany({
             where: { alumno_id: ins.alumno_id, estado: 'ACTIVO' },
             select: { horario_id: true, horarios_clases: { select: { dia_semana: true } }, registros_asistencia: true },
@@ -182,7 +193,7 @@ export const claseService = {
         // 🚩 REGLA DE ORO: las llaves de este objeto NO cambian (el frontend ya
         // las consume). El dato de BL-005 viaja DENTRO del string `mensaje`.
         return {
-          total_procesados: inscripcionesGrupo.length,
+          total_procesados: inscripcionesAfectadas.length,
           reprogramacion_id: reprogramacion.id,
           grupo_uuid: grupo_uuid,
           mensaje:
