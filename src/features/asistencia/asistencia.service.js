@@ -29,6 +29,7 @@ import {
   claveSlot,
 } from '../../shared/utils/recuperacion-slot.util.js';
 import { formatHoraUTC } from '../../shared/utils/date.util.js';
+import { cargarPausa, estaEnPausa } from '../../shared/utils/pausa.util.js';
 
 // 🎉 BL-003: cuántas veces se intenta correr una clase suelta hacia adelante
 // (+7 días cada vez) cuando cae en feriado, antes de rendirse y dejarla en su
@@ -194,7 +195,14 @@ export const asistenciaService = {
     }
 
     // 2. Calculamos las fechas reales de clase dentro de este ciclo
-    const fechasPlanificadas = calcularProximasFechas(fechaInicioCalculo, dia_semana, false, cantidad);
+    // Las fechas dentro de la pausa de temporada (PAUSA_INICIO..PAUSA_FIN) se
+    // saltan sin consumir cupo: el ciclo conserva su cantidad de clases.
+    const pausa = await cargarPausa(tx);
+    const fechasPlanificadas = pausa
+      ? calcularFechasPorConteo(fechaInicioCalculo, dia_semana, cantidad ?? 4, {
+          esFeriado: (fecha) => estaEnPausa(fecha, pausa),
+        })
+      : calcularProximasFechas(fechaInicioCalculo, dia_semana, false, cantidad);
 
     // =================================================================
     // 🤝 BL-010: si alguna fecha del ciclo coincide con una recuperación
@@ -270,8 +278,10 @@ export const asistenciaService = {
     }
 
     const feriados = params.feriados ?? (await cargarFeriadosActivos(tx));
+    const pausa = await cargarPausa(tx);
     const fechas = calcularFechasPorConteo(fecha_inicio, dia_semana, cantidad, {
-      esFeriado: (fecha) => !!buscarFeriado(claveDiaDesdeFecha(fecha), feriados),
+      esFeriado: (fecha) =>
+        !!buscarFeriado(claveDiaDesdeFecha(fecha), feriados) || estaEnPausa(fecha, pausa),
     });
 
     const indiceRecuperaciones = alumnoId ? await cargarSlotsRecuperacion(tx, alumnoId) : null;
