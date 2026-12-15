@@ -282,7 +282,7 @@ const main = async () => {
         resultado = await ejecutar(tx);
         if (!APLICAR) throw new Simulacion();
       },
-      { timeout: 120000, maxWait: 20000 }
+      { timeout: 600000, maxWait: 30000 }
     );
   } catch (e) {
     if (!(e instanceof Simulacion)) throw e;

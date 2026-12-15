@@ -678,6 +678,7 @@ export const asistenciaService = {
     try {
       const hoy = dayjs().startOf('day');
       let resultados = [];
+      const pausaPreview = await cargarPausa(prisma);
 
       // Reinicio de temporada (pausa de fin de año): permite elegir como inicio
       // la primera clase desde esta fecha. Configurable con el parámetro
@@ -733,11 +734,20 @@ export const asistenciaService = {
           }
         }
 
+        // Ninguna opción puede caer dentro de la pausa de temporada.
+        const saltarPausa = (f) => {
+          let x = f;
+          while (estaEnPausa(x.format('YYYY-MM-DD'), pausaPreview)) x = x.add(7, 'day');
+          return x;
+        };
+        fechaBase = saltarPausa(fechaBase);
+        const fechaSiguiente = saltarPausa(fechaBase.add(7, 'day'));
+
         // Opción A: Inicio Inmediato (o fecha de enganche segura)
         fechasEsteDia.push(fechaBase.format('YYYY-MM-DD'));
 
         // Opción B: Próximo Turno (+7 días sobre la base calculada)
-        fechasEsteDia.push(fechaBase.add(7, 'day').format('YYYY-MM-DD'));
+        fechasEsteDia.push(fechaSiguiente.format('YYYY-MM-DD'));
 
         // Opción C: primera clase tras el reinicio de temporada (ej. enero),
         // solo si queda más adelante que la opción B.
@@ -746,7 +756,8 @@ export const asistenciaService = {
           if (fechaTemporada.isBefore(fechaReinicio, 'day')) {
             fechaTemporada = fechaTemporada.add(7, 'day');
           }
-          if (fechaTemporada.isAfter(fechaBase.add(7, 'day'), 'day')) {
+          fechaTemporada = saltarPausa(fechaTemporada);
+          if (fechaTemporada.isAfter(fechaSiguiente, 'day')) {
             fechasEsteDia.push(fechaTemporada.format('YYYY-MM-DD'));
           }
         }
