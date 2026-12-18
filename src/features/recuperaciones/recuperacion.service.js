@@ -5,6 +5,7 @@ import { ApiError } from '../../shared/utils/error.util.js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
+import { cargarPausa, estaEnPausa } from '../../shared/utils/pausa.util.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -436,6 +437,12 @@ const validarElegibilidad = async (alumnoId, recuperacionId, fechaProgramada, ho
   // fix de zona horaria - Validación de fecha programada contra hoy en Lima (YYYY-MM-DD)
   const hoyLimaKey = dayjs().tz(TZ_LIMA).format('YYYY-MM-DD');
   const diaProgramadoKey = claveDia(fechaProgramada);
+
+  // Pausa de temporada (PAUSA_INICIO..PAUSA_FIN): no hay clases, no se agenda.
+  const pausa = await cargarPausa(prisma);
+  if (estaEnPausa(diaProgramadoKey, pausa)) {
+    throw new ApiError('No hay clases durante la pausa de fin de año. Elige una fecha posterior.', 400);
+  }
   if (diaProgramadoKey < hoyLimaKey) {
     throw new ApiError('La fecha programada no puede ser anterior a hoy.', 400);
   }

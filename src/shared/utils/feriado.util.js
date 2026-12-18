@@ -86,6 +86,27 @@ export const cargarFeriadosActivos = async (cliente) => {
     if (!recurrentes.has(mmdd)) recurrentes.set(mmdd, fila);
   }
 
+  // Pausa de temporada (PAUSA_INICIO..PAUSA_FIN en parametros_sistema): cada
+  // día del rango cuenta como no laborable para todo lo que consulta este
+  // índice (clases sueltas, disponibilidad, cambio de horario, fin de ciclo).
+  // Solo en `exactos`: no es recurrente ni es una fila real de feriados.
+  const params = await cliente.parametros_sistema.findMany({
+    where: { clave: { in: ['PAUSA_INICIO', 'PAUSA_FIN'] } },
+  });
+  const inicio = params.find((p) => p.clave === 'PAUSA_INICIO')?.valor?.trim();
+  const fin = params.find((p) => p.clave === 'PAUSA_FIN')?.valor?.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(inicio ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(fin ?? '') && inicio <= fin) {
+    const dia = new Date(`${inicio}T00:00:00.000Z`);
+    for (let i = 0; i < 400; i++) {
+      const clave = dia.toISOString().slice(0, 10);
+      if (clave > fin) break;
+      if (!exactos.has(clave)) {
+        exactos.set(clave, { fecha: new Date(dia), descripcion: 'Pausa de fin de año', activo: true });
+      }
+      dia.setUTCDate(dia.getUTCDate() + 1);
+    }
+  }
+
   return { exactos, recurrentes, filas };
 };
 
