@@ -248,7 +248,7 @@ export const iniciarCronJobs = () => {
   // );
 
   // ------------------------------------------------------------------
-  // TAREA: EL SINCRONIZADOR DINÁMICO (2:10 am)
+  // TAREA: EL SINCRONIZADOR DINÁMICO (cada hora, minuto 2 segundo 10)
   // Objetivo: Alinear alumnos que se inscriben DESPUÉS de una reprogramación
   // masiva, aplicándoles el mismo beneficio de forma automática.
   // ------------------------------------------------------------------

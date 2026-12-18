@@ -69,7 +69,7 @@ class AsistenciaCronService {
   /**
    * Detecta alumnos que se inscribieron DESPUÉS de una reprogramación masiva
    * y les aplica el mismo beneficio de forma automática.
-   * Se ejecuta cada 30 minutos para cubrir inscripciones tardías.
+   * Se ejecuta cada hora (minuto 2) para cubrir inscripciones tardías.
    * @returns {Promise<number>} Total de alumnos sincronizados en esta ejecución.
    */
   async sincronizarAlumnosNuevosConReprogramaciones() {
@@ -161,11 +161,13 @@ class AsistenciaCronService {
               },
             });
 
-            // Si el alumno ya tiene la clase marcada como PRESENTE o FALTA, no se toca
-            if (
-              registroOrigen &&
-              ['PRESENTE', 'FALTA', 'JUSTIFICADO_LESION'].includes(registroOrigen.estado)
-            ) {
+            // 🛡️ Solo se repone una clase que el alumno REALMENTE tenía ese día
+            // y que sigue por dictarse. Si no tiene registro en fecha_origen (su
+            // ciclo ya terminó o empieza después), no hay nada que reponer: crear
+            // la reposición igual generaba "reposiciones fantasma" y le corría el
+            // fin de ciclo. Mismo criterio que reprogramarMasivamente
+            // (inscripcionesAfectadas).
+            if (!registroOrigen || !['PROGRAMADA', 'PENDIENTE'].includes(registroOrigen.estado)) {
               return;
             }
 
@@ -188,7 +190,7 @@ class AsistenciaCronService {
             // C) Calcular siguiente día hábil de reposición
             const fechaReposicion = calcularSiguienteDia(ultimaClase.fecha, diasDelAlumno);
 
-            // E1) Marcar clase origen como REPROGRAMADA (solo si no tiene estado definitivo)
+            // E1) Marcar clase origen como REPROGRAMADA
             if (registroOrigen) {
               await tx.registros_asistencia.update({
                 where: { id: registroOrigen.id },
