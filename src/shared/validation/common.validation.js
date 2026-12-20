@@ -23,7 +23,7 @@ export const userCommonValidation = {
     .string({ required_error: 'Este campo es requerido' })
     .min(2, 'Debe tener al menos 2 caracteres')
     .max(100, 'Debe tener máximo 100 caracteres')
-    .regex(/^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/, 'Solo se permiten letras y espacios'),
+    .regex(/^[\p{L}\p{M}\s'’-]+$/u, 'Solo se permiten letras y espacios'),
 
   phoneSchema: z
     .string()

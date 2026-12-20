@@ -8,14 +8,14 @@ export const actualizarPerfilSchema = z
       .string()
       .min(2, 'Debe tener al menos 2 caracteres')
       .max(100, 'Máximo 100 caracteres')
-      .regex(/^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/, 'Solo se permiten letras y espacios')
+      .regex(/^[\p{L}\p{M}\s'’-]+$/u, 'Solo se permiten letras y espacios')
       .optional(),
 
     apellidos: z
       .string()
       .min(2, 'Debe tener al menos 2 caracteres')
       .max(100, 'Máximo 100 caracteres')
-      .regex(/^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/, 'Solo se permiten letras y espacios')
+      .regex(/^[\p{L}\p{M}\s'’-]+$/u, 'Solo se permiten letras y espacios')
       .optional(),
 
     email: z.string().email('Email inválido').optional(),
