@@ -2,6 +2,7 @@ import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { prisma } from '../../config/database.config.js';
 import { ApiError } from '../../shared/utils/error.util.js';
 import { alumnoLogic } from './logic/alumno.logic.js';
+import { cargarPausa, estaEnPausa } from '../../shared/utils/pausa.util.js';
 
 export const alumnoService = {
   actualizarMiPerfil: async (usuarioId, datos) => {
@@ -106,6 +107,31 @@ export const alumnoService = {
       return hora.toString().includes('T') ? hora.toISOString().substring(11, 16) : hora.toString().substring(0, 5);
     };
 
+    // 🎄 Pausa de fin de año: un ciclo que vencía DENTRO de la pausa no se pudo
+    // renovar ni usar esos días, así que su corte se corre la duración de la
+    // pausa (el alumno renueva para después de la pausa, no figura "vencido").
+    const pausa = await cargarPausa(prisma);
+    const diasPausa = pausa
+      ? Math.round((Date.parse(pausa.fin) - Date.parse(pausa.inicio)) / 86400000) + 1
+      : 0;
+    const corteVisible = (fecha) => {
+      if (!fecha) return null;
+      let dia = new Date(fecha).toISOString().slice(0, 10);
+      if (estaEnPausa(dia, pausa)) {
+        dia = new Date(Date.parse(dia) + diasPausa * 86400000).toISOString().slice(0, 10);
+      }
+      // Sin 'Z' a mediodía: el navegador lo lee como hora local y no se corre
+      // al día anterior en Lima (UTC-5).
+      return `${dia}T12:00:00`;
+    };
+    // Corte principal: el más lejano entre las inscripciones ACTIVAS (planes de
+    // varios días); si no hay activas, el de la más reciente.
+    const cortePrincipal = (procesadas) => {
+      const activas = procesadas.filter((p) => p.activa && !p.esIndividual && p.fecha_corte);
+      if (activas.length) return activas.map((p) => p.fecha_corte).sort().at(-1);
+      return procesadas[0]?.fecha_corte || null;
+    };
+
     const alumnos = await prisma.alumnos.findMany({
       where: {
         inscripciones: {
@@ -141,14 +167,19 @@ export const alumnoService = {
     });
 
     return alumnos.map(alumno => {
-      // Ordenar por la inscripción más reciente
-      const inscripcionesOrdenadas = [...alumno.inscripciones].sort(
-        (a, b) => new Date(b.fecha_inscripcion) - new Date(a.fecha_inscripcion)
-      );
+      // Primero las ACTIVAS (una inscripción ya finalizada no debe tapar a la
+      // vigente: pasaba con planes de 2 días/semana cuando un día terminaba
+      // antes que el otro), luego por la más reciente.
+      const inscripcionesOrdenadas = [...alumno.inscripciones].sort((a, b) => {
+        const activaA = a.estado === 'ACTIVO' ? 1 : 0;
+        const activaB = b.estado === 'ACTIVO' ? 1 : 0;
+        if (activaA !== activaB) return activaB - activaA;
+        return new Date(b.fecha_inscripcion) - new Date(a.fecha_inscripcion);
+      });
 
       const inscripcionesProcesadas = inscripcionesOrdenadas.map(ins => {
         const h = ins.horarios_clases;
-        const fechaCorte = ins.inscripciones_deudas_link?.[0]?.fecha_fin_ciclo;
+        const fechaCorte = corteVisible(ins.inscripciones_deudas_link?.[0]?.fecha_fin_ciclo);
 
         return {
           inscripcion_id: ins.id,
@@ -158,6 +189,7 @@ export const alumnoService = {
           // ✅ Formato: LUN 20:30 - 22:00
           horario: `${diasMapa[h.dia_semana] || h.dia_semana} ${formatearHora(h.hora_inicio)} - ${formatearHora(h.hora_fin)}`,
           esIndividual: ins.tipo_inscripcion === "INDIVIDUAL" ? true : false,
+          activa: ins.estado === 'ACTIVO',
         };
       });
 
@@ -166,7 +198,7 @@ export const alumnoService = {
         nombre_completo: `${alumno.usuarios.nombres} ${alumno.usuarios.apellidos}`,
         dni: alumno.usuarios.numero_documento,
         contratos: inscripcionesProcesadas,
-        fecha_corte_principal: inscripcionesProcesadas[0]?.fecha_corte || null,
+        fecha_corte_principal: cortePrincipal(inscripcionesProcesadas),
       };
     });
   },
